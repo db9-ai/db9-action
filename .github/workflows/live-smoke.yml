@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Create DB9 database
         id: db9
@@ -44,7 +44,7 @@ jobs:
     steps:
       - name: Create DB9 database through published action
         id: db9
-        uses: db9-ai/db9-action@v1
+        uses: db9-ai/db9-action@30980c9afa6532fbea8baa7056b03ad6608dd19d # v1
         with:
           database-name-prefix: smoke-published
 
