@@ -28,7 +28,7 @@ function getBooleanInput(name, defaultValue) {
     case "false":
       return false;
     default:
-      throw new Error(`Input ${name} must be true or false, got: ${raw}`);
+      throw new Error(`Input ${name} must be true or false`);
   }
 }
 
