@@ -357,18 +357,32 @@ async function createBranch(inputs, access, options = {}) {
   }
 }
 
-async function getDatabase(inputs, access, database, options = {}) {
-  const target = database.id || database.name;
-  if (!target) {
-    throw new Error("Cannot fetch DB9 database status without database ID or name");
+function requireDatabaseId(database, action) {
+  const id = database && typeof database.id === "string" ? database.id.trim() : "";
+  if (!id) {
+    throw new Error(`Cannot ${action} without a valid DB9 database ID`);
   }
+  return id;
+}
+
+async function getDatabase(inputs, access, database, options = {}) {
+  const target = requireDatabaseId(database, "fetch DB9 database status");
   const data = await requestJson("GET", inputs.apiUrl, `/customer/databases/${encodeURIComponent(target)}`, {
     token: access.token,
     fetchImpl: options.fetchImpl,
   });
+  if (data.id !== undefined && data.id !== null) {
+    if (typeof data.id !== "string") {
+      throw new Error("DB9 database status response returned an invalid database ID");
+    }
+    const polledId = data.id.trim();
+    if (polledId && polledId !== target) {
+      throw new Error("DB9 database status response returned a mismatched database ID");
+    }
+  }
   return {
     ...database,
-    id: typeof data.id === "string" ? data.id : database.id,
+    id: target,
     name: typeof data.name === "string" && data.name ? data.name : database.name,
     state: typeof data.state === "string" ? data.state : database.state,
     stateReason: typeof data.state_reason === "string" ? data.state_reason : "",
@@ -408,7 +422,7 @@ async function waitForDatabaseActive(inputs, access, database, options = {}) {
 }
 
 async function connectDatabase(inputs, access, database, options = {}) {
-  const target = database.id || database.name;
+  const target = requireDatabaseId(database, "fetch DB9 connection URL");
   const body = {};
   if (inputs.databaseUser) {
     body.role = inputs.databaseUser;
@@ -611,6 +625,7 @@ async function runMain(options = {}) {
   if (typeof created.id !== "string" || !created.id.trim()) {
     throw new Error("DB9 create response is missing a database ID");
   }
+  created.id = created.id.trim();
   const shouldWait = inputs.mode === "branch" || (created.state && created.state !== "ACTIVE");
   if (shouldWait) {
     saveCleanupState(inputs, access, created);
