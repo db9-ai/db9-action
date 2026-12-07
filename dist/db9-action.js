@@ -152,7 +152,7 @@ function normalizeApiUrl(value) {
   if (parsed.username || parsed.password) {
     throw new Error("DB9 API URL must not include credentials");
   }
-  if (parsed.hash) {
+  if (parsed.hash || candidate.includes("#")) {
     throw new Error("DB9 API URL must not include a fragment");
   }
   if (candidate.includes("?")) {
