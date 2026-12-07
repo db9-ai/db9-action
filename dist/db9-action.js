@@ -7,6 +7,8 @@ const github = require("./github");
 
 const DEFAULT_API_URL = "https://api.db9.ai";
 const ACTION_VERSION = "1";
+const MAX_WAIT_SECONDS = 86400;
+const MAX_TIMER_MS = 2147483647;
 const TERMINAL_FAILURE_STATES = new Set(["CREATE_FAILED", "FAILED", "DISABLED"]);
 
 class Db9ApiError extends Error {
@@ -39,14 +41,17 @@ function sanitizeMode(value) {
   throw new Error(`Input mode must be database or branch; got: ${value}`);
 }
 
-function parsePositiveInteger(value, fallback, inputName) {
-  const raw = String(value || "").trim();
+function parsePositiveInteger(value, fallback, inputName, max = MAX_WAIT_SECONDS) {
+  const raw = String(value === undefined || value === null ? "" : value).trim();
   if (!raw) {
     return fallback;
   }
+  if (!/^[0-9]+$/.test(raw)) {
+    throw new Error(`Input ${inputName} must be an integer between 1 and ${max}`);
+  }
   const parsed = Number(raw);
-  if (!Number.isInteger(parsed) || parsed < 1) {
-    throw new Error(`Input ${inputName} must be a positive integer, got: ${value}`);
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > max) {
+    throw new Error(`Input ${inputName} must be an integer between 1 and ${max}`);
   }
   return parsed;
 }
@@ -390,7 +395,12 @@ async function getDatabase(inputs, access, database, options = {}) {
 }
 
 function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  const duration = Number(ms);
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return Promise.resolve();
+  }
+  const bounded = Math.min(Math.trunc(duration), MAX_TIMER_MS);
+  return new Promise((resolve) => setTimeout(resolve, bounded));
 }
 
 async function waitForDatabaseActive(inputs, access, database, options = {}) {
@@ -398,7 +408,18 @@ async function waitForDatabaseActive(inputs, access, database, options = {}) {
     return database;
   }
 
-  const deadline = Date.now() + inputs.waitTimeoutSeconds * 1000;
+  const timeoutSeconds = parsePositiveInteger(inputs.waitTimeoutSeconds, 120, "wait-timeout-seconds");
+  const intervalSeconds = parsePositiveInteger(inputs.waitIntervalSeconds, 2, "wait-interval-seconds");
+  let pollIntervalMs = intervalSeconds * 1000;
+  if (options.pollIntervalMs !== undefined) {
+    const customMs = Number(options.pollIntervalMs);
+    if (!Number.isFinite(customMs) || customMs < 1) {
+      throw new Error("Invalid poll interval");
+    }
+    pollIntervalMs = Math.min(Math.trunc(customMs), MAX_TIMER_MS);
+  }
+
+  const deadline = Date.now() + timeoutSeconds * 1000;
   let current = database;
   github.startGroup("Wait for DB9 database");
   try {
@@ -410,10 +431,11 @@ async function waitForDatabaseActive(inputs, access, database, options = {}) {
         const reason = current.stateReason ? `: ${current.stateReason}` : "";
         throw new Error(`DB9 database ${current.name || current.id} reached ${current.state}${reason}`);
       }
-      if (Date.now() >= deadline) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
         throw new Error(`Timed out waiting for DB9 database ${current.name || current.id} to become ACTIVE`);
       }
-      await sleep((options.pollIntervalMs || inputs.waitIntervalSeconds * 1000));
+      await sleep(Math.min(pollIntervalMs, remainingMs));
       current = await getDatabase(inputs, access, current, options);
     }
   } finally {
