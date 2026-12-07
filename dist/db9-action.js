@@ -101,6 +101,9 @@ function isValidConnectionHost(host) {
 }
 
 function buildTemporaryConnectionString(info) {
+  if (!info || typeof info !== "object") {
+    throw new Error("Invalid DB9 connect-token response: missing user");
+  }
   for (const key of ["user", "token", "host"]) {
     if (!info[key] || typeof info[key] !== "string") {
       throw new Error(`Invalid DB9 connect-token response: missing ${key}`);
@@ -457,9 +460,11 @@ async function connectDatabase(inputs, access, database, options = {}) {
       body,
       fetchImpl: options.fetchImpl,
     });
+    if (data && typeof data.token === "string" && data.token) {
+      github.setSecret(data.token);
+      github.setSecret(encodeUriComponentStrict(data.token));
+    }
     const databaseUrl = buildTemporaryConnectionString(data);
-    github.setSecret(data.token);
-    github.setSecret(encodeUriComponentStrict(data.token));
     github.setSecret(databaseUrl);
     return {
       databaseUrl,
