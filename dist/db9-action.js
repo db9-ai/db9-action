@@ -38,7 +38,7 @@ function sanitizeMode(value) {
   if (["database", "branch"].includes(mode)) {
     return mode;
   }
-  throw new Error(`Input mode must be database or branch; got: ${value}`);
+  throw new Error("Input mode must be database or branch");
 }
 
 function parsePositiveInteger(value, fallback, inputName, max = MAX_WAIT_SECONDS) {
@@ -152,10 +152,10 @@ function normalizeApiUrl(value) {
   try {
     parsed = new URL(candidate);
   } catch (_error) {
-    throw new Error(`DB9 API URL must be an https URL, got: ${candidate}`);
+    throw new Error("DB9 API URL must be an https URL");
   }
   if (parsed.protocol !== "https:") {
-    throw new Error(`DB9 API URL must use https, got: ${parsed.protocol.replace(":", "")}`);
+    throw new Error("DB9 API URL must use https");
   }
   if (parsed.username || parsed.password) {
     throw new Error("DB9 API URL must not include credentials");
